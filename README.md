@@ -1,0 +1,36 @@
+# Ashline
+
+Ashline is an original offline siege-strategy prototype in the EpicWar4Remake project. The first battle takes place at the West Pass. Recruit a frontline, time your abilities around enemy reinforcements, and take the eastern keep. Your first victory equips your commander with stronger armor for the rematch.
+
+## Play
+
+Open `project.godot` in Godot **4.7.2 stable** and press F6 from the battle scene or F5 from the project. The game runs locally and saves victories in Godot's `user://progress.cfg`.
+
+- Enter begins a battle or rematch.
+- 1, 2, and 3 recruit a Vanguard, Skirmisher, and Longbow.
+- Space switches between advancing and holding the west pass.
+- Q rallies and heals your troops. E fires a volley around the frontline.
+- The on-screen buttons perform the same actions.
+
+## Build and verify
+
+Install the [Godot 4.7.2 standard editor and matching export templates](https://godotengine.org/download/archive/4.7.2-stable/). Run from the repository root.
+
+```sh
+godot --headless --editor --import --quit
+for fps in 30 60 120; do
+  godot --headless --fixed-fps "$fps" --script tests/smoke.gd || exit 1
+done
+mkdir -p build/linux build/windows
+godot --headless --export-release "Linux x86_64" build/linux/Ashline.x86_64
+godot --headless --export-release "Windows x86_64" build/windows/Ashline.exe
+```
+
+Each export embeds the game data. The Linux and Windows executables are platform-specific. On Linux you can verify a headless cold launch with network access removed and an isolated save directory.
+
+```sh
+profile="$(mktemp -d)"
+unshare -Urn env XDG_DATA_HOME="$profile" ./build/linux/Ashline.x86_64 --headless --quit-after 60
+```
+
+See [the progression checklist](docs/roadmap.md) and [the original-game offline test plan](docs/legacy-offline.md).
