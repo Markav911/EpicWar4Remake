@@ -10,8 +10,9 @@
 
 ## Original offline package
 
-- [ ] Test the unchanged local game in Ruffle Desktop, or verify a complete Flashpoint entry if Ruffle has a compatibility blocker.
-- [ ] Start offline, finish a battle, save, restart, and check later-stage assets and audio.
+- [x] Verify the original Armor Games release in Ruffle’s local web runtime and prepare an offline launcher.
+- [x] Launch offline, reload a saved campaign, complete Level I on Normal, and save the victory.
+- [ ] Verify later-stage assets and audio in offline play.
 - [ ] Move the game and progress to a second supported machine and repeat the test.
 
 ## Native vertical slice
