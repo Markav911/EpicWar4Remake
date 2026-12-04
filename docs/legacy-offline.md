@@ -30,5 +30,5 @@ Use the in-game **Save** button before closing. To move progress, right-click th
 | Runtime and network isolation | Ruffle 0.8.0 web self-hosted in Chromium on Linux. The network namespace had loopback only. External requests failed and the game continued. |
 | Offline battle and save | Reached the campaign map, equipped a hero, saved, relaunched offline, continued the campaign, and won Level I on Normal. Saved the victory back on the campaign map. |
 | 1080p display | The packaged launcher rendered the offline game at 1920 × 1080 with its 4:3 stage centered. The authored timeline remains 22 FPS. |
-| Later stages and extra challenge | Pending |
-| Save transfer | Exported the completed Level I save with Ruffle Save Manager, replaced the save in a separate browser profile, and verified the same save bytes persisted after reloading offline. A second physical device remains to be tested. |
+| Later stages and extra challenges | Level II launched offline after importing the Level I save. The remaining campaign and extra challenges are pending. |
+| Save transfer | Exported the completed Level I save with Ruffle Save Manager, replaced the save in a separate browser profile, verified the same save bytes persisted after reloading offline, and confirmed the game displayed the Level I Normal score of 11,510. A second physical device remains to be tested. |
