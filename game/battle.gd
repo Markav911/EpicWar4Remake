@@ -2,6 +2,7 @@ extends Node2D
 
 const Simulation := preload("res://game/simulation.gd")
 const Progress := preload("res://game/progress.gd")
+const Benchmark := preload("res://game/benchmark.gd")
 const INK := Color("#172020")
 const GOLD := Color("#e6bb72")
 const MINT := Color("#8bd4ba")
@@ -20,6 +21,7 @@ var status: Label
 var start_button: Button
 var active := false
 var save_error := false
+var benchmark: Benchmark
 
 func _ready() -> void:
 	wins = progress.load_wins()
@@ -50,6 +52,15 @@ func _ready() -> void:
 	start_button.add_theme_font_size_override("font_size", 27)
 	start_button.pressed.connect(_start)
 	ui.add_child(start_button)
+	var args := OS.get_cmdline_user_args()
+	if "--benchmark" in args:
+		var report_path := "user://benchmark.json"
+		for argument in args:
+			if argument.begins_with("--benchmark-out="):
+				report_path = argument.trim_prefix("--benchmark-out=")
+		benchmark = Benchmark.new(report_path, "--benchmark-smoke" in args)
+		benchmark.start(simulation)
+		active = true
 	_refresh()
 
 func _start() -> void:
@@ -60,12 +71,16 @@ func _start() -> void:
 	_refresh()
 
 func _queue(command: String) -> void:
-	if active:
+	if active and benchmark == null:
 		pending.append(command)
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_ENTER and not active:
+		if event.keycode == KEY_F11:
+			var window := get_window()
+			window.mode = Window.MODE_WINDOWED if window.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_ENTER and not active:
 			_start()
 			get_viewport().set_input_as_handled()
 		elif KEY_COMMANDS.has(event.keycode):
@@ -77,6 +92,9 @@ func _physics_process(_delta: float) -> void:
 		return
 	simulation.step(pending)
 	pending.clear()
+	if benchmark != null:
+		benchmark.replenish(simulation)
+		return
 	if simulation.winner >= 0:
 		active = false
 		if simulation.winner == 0:
@@ -86,9 +104,16 @@ func _physics_process(_delta: float) -> void:
 
 func _process(_delta: float) -> void:
 	queue_redraw()
+	if benchmark != null and benchmark.record_frame(get_window().size):
+		get_tree().quit()
 
 func _refresh() -> void:
 	start_button.visible = not active
+	if benchmark != null:
+		status.text = "Battle benchmark  •  120 units  •  40 visual projectiles"
+		for button in buttons:
+			button.hide()
+		return
 	start_button.text = "Begin battle  ↵" if simulation.winner < 0 else "Fight again  ↵"
 	var summary := "Fortify the crossing  •  Recruit troops and break the eastern keep"
 	if active:
@@ -121,6 +146,10 @@ func _draw() -> void:
 	if simulation == null:
 		return
 	draw_rect(Rect2(0, 0, 1920, 1080), INK)
+	var render_tick := simulation.tick + Engine.get_physics_interpolation_fraction()
+	if benchmark != null:
+		var camera_offset := -72.0 + sin(render_tick / 52.0) * 64.0
+		draw_set_transform(Vector2(camera_offset, 0), 0.0, Vector2(1.08, 1.0))
 	draw_rect(Rect2(0, 170, 1920, 711), Color("#29413b"))
 	draw_circle(Vector2(1440, 353), 123, Color("#d1a76b"))
 	for layer in 3:
@@ -146,10 +175,23 @@ func _draw() -> void:
 		var y := 749.0 + unit.lane * 14.0
 		var color := MINT if unit.side == 0 else RUST
 		_unit(unit, Vector2(x, y), color, fraction)
+	if benchmark != null:
+		_draw_benchmark_projectiles(render_tick)
+		draw_set_transform(Vector2.ZERO)
 	_caption(Vector2(80, 85), "ASHLINE", 63, CREAM)
 	_caption(Vector2(84, 132), "THE WEST PASS", 24, GOLD)
 	var objective := "Hold the crossing, then take the eastern keep"
 	_caption(Vector2(1140, 110), objective, 27, CREAM)
+
+func _draw_benchmark_projectiles(render_tick: float) -> void:
+	for index in Benchmark.PROJECTILES:
+		var phase := fposmod(render_tick * 0.013 + index * 0.031, 1.0)
+		var direction := 1.0 if index % 2 == 0 else -1.0
+		var x := 960.0 + direction * lerpf(-670.0, 670.0, phase)
+		var y := 737.0 - sin(phase * PI) * (122.0 + float(index % 8) * 15.0)
+		var point := Vector2(x, y)
+		draw_line(point, point - Vector2(direction * 19.0, 3.0), GOLD, 2.0, true)
+		draw_circle(point, 6.0, Color(GOLD, 0.24))
 
 func _keep(side: int, color: Color) -> void:
 	var x: float = Simulation.KEEP_POS[side]

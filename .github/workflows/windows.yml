@@ -111,8 +111,49 @@ jobs:
           $run = Start-Process -FilePath $exe.Path -ArgumentList '--headless','--quit-after','60' -Wait -PassThru
           if ($run.ExitCode -ne 0) { throw 'The Windows export failed to launch.' }
 
+      - name: Render the 1080p stress battle on Windows
+        shell: pwsh
+        run: |
+          $mesa = Join-Path $env:RUNNER_TEMP 'mesa'
+          $archive = Join-Path $env:RUNNER_TEMP 'mesa.7z'
+          $download = 'https://github.com/pal1000/mesa-dist-win/releases/download/26.3.1/mesa3d-26.3.1-release-msvc.7z'
+          curl.exe --fail --location --retry 3 --silent --show-error $download --output $archive
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash $archive).Hash -ne '64e84cf13d67dd354640bf443ed0445e6a83afd06a5729f0750b3744d633b3f1') {
+            throw 'Windows Mesa download failed verification.'
+          }
+          tar.exe -xf $archive -C (New-Item -ItemType Directory -Path $mesa).FullName
+          if ($LASTEXITCODE -ne 0) { throw 'Mesa extraction failed.' }
+          $driver = Get-ChildItem $mesa -Recurse -Filter opengl32.dll |
+            Where-Object { $_.Directory.Name -eq 'x64' } | Select-Object -First 1
+          if (!$driver) { throw 'Mesa x64 OpenGL driver not found.' }
+          $captureDir = Join-Path $env:RUNNER_TEMP 'AshlineBench'
+          New-Item -ItemType Directory -Path $captureDir | Out-Null
+          Copy-Item (Join-Path $driver.Directory.FullName '*.dll') $captureDir
+          Copy-Item build/windows/Ashline.exe $captureDir
+          $env:GALLIUM_DRIVER = 'llvmpipe'
+          $env:LIBGL_ALWAYS_SOFTWARE = 'true'
+          $report = Join-Path $captureDir 'benchmark.json'
+          $exe = Join-Path $captureDir 'Ashline.exe'
+          $args = @('--resolution', '1920x1080', '--position', '0,0', '--disable-vsync',
+            '--audio-driver', 'Dummy', '--', '--benchmark', '--benchmark-smoke', ('"--benchmark-out=' + $report + '"'))
+          $run = Start-Process -FilePath $exe -ArgumentList $args -WorkingDirectory $captureDir -Wait -PassThru
+          if ($run.ExitCode -ne 0 -or !(Test-Path $report)) { throw 'The graphical benchmark did not complete.' }
+          $results = Get-Content $report -Raw | ConvertFrom-Json
+          $results | ConvertTo-Json
+          if ($results.display_driver -notmatch 'Windows' -or $results.width -ne 1920 -or $results.height -ne 1080 -or
+              $results.units -ne 120 -or $results.visual_projectiles -ne 40 -or $results.sample_frames -lt 1) {
+            throw 'The graphical benchmark did not match the 1080p stress workload.'
+          }
+          Copy-Item $report build/windows/benchmark.json
+
       - uses: actions/upload-artifact@v7
         with:
           name: Ashline-Windows-x64
           path: build/windows/Ashline.exe
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Ashline-Windows-1080p-smoke
+          path: build/windows/benchmark.json
           if-no-files-found: error

@@ -26,7 +26,8 @@
 
 ## 1080p and performance
 
-- [ ] Capture a reproducible stress replay. Start with 120 units, 40 projectiles, simultaneous effects, and a camera pan. Match or exceed the actual campaign peak.
+- [x] Add a reproducible stress battle with 120 units, 40 visual projectiles, and a camera pan.
+- [ ] Reconcile the stress workload with the heaviest full-campaign encounter once content is complete.
 - [ ] Run three three-minute captures after warm-up. Target at least 59 FPS average at native 1080p on the reference machine, p95 frame time at or below 18 ms and p99 at or below 25 ms. Investigate frames over 50 ms.
 - [ ] Verify the actual framebuffer and input alignment at 720p, 800p, and 1080p. Keep combat timing stable across the quality settings.
 - [ ] Validate one final-quality battlefield and representative unit set before expanding the art workload.

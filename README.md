@@ -6,7 +6,7 @@ Ashline is an original offline siege-strategy prototype in the EpicWar4Remake pr
 
 Open `project.godot` in Godot **4.7.2 stable** and press F6 from the battle scene or F5 from the project. The game runs locally and saves victories in Godot's `user://progress.cfg`.
 
-- Enter begins a battle or rematch.
+- Enter begins a battle or rematch. F11 toggles fullscreen.
 - 1, 2, and 3 recruit a Vanguard, Skirmisher, and Longbow.
 - Space switches between advancing and holding the west pass.
 - Q rallies and heals your troops. E fires a volley around the frontline.
@@ -15,6 +15,18 @@ Open `project.godot` in Godot **4.7.2 stable** and press F6 from the battle scen
 ## Windows downloads
 
 Open [Windows build and smoke test](https://github.com/Markav911/EpicWar4Remake/actions/workflows/windows.yml) and select the latest successful run. Sign in to GitHub and download **Ashline-Windows-x64** from its artifacts. Extract the ZIP and open **Ashline.exe**. For the original game, use the [Windows offline launcher](docs/legacy-offline.md#windows-64-bit).
+
+## 1080p benchmark
+
+With the Windows export in the current folder, run from PowerShell.
+
+```powershell
+.\Ashline.exe --resolution 1920x1080 --disable-vsync -- --benchmark
+```
+
+The battle benchmark pans across 120 active units and 40 visual projectiles. After a 30-second warm-up it records three minutes of frame intervals, then writes `benchmark.json` to the Ashline user data folder and exits. Pass `--benchmark-out=C:/path/benchmark.json` after the `--` separator to choose a different output. The benchmark follows a fixed workload and leaves campaign progress untouched.
+
+GitHub’s Windows job uses a short smoke run with Mesa software rendering. It checks the rendered resolution and reports timing for validation. Use the full run on the target GPU to evaluate the release FPS target.
 
 ## Build and verify
 
