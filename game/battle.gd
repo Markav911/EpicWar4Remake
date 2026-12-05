@@ -59,6 +59,7 @@ func _ready() -> void:
 			if argument.begins_with("--benchmark-out="):
 				report_path = argument.trim_prefix("--benchmark-out=")
 		benchmark = Benchmark.new(report_path, "--benchmark-smoke" in args)
+		simulation = Simulation.new(71)
 		benchmark.start(simulation)
 		active = true
 	_refresh()

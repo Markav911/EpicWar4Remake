@@ -111,7 +111,14 @@ jobs:
           $run = Start-Process -FilePath $exe.Path -ArgumentList '--headless','--quit-after','60' -Wait -PassThru
           if ($run.ExitCode -ne 0) { throw 'The Windows export failed to launch.' }
 
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Ashline-Windows-x64
+          path: build/windows/Ashline.exe
+          if-no-files-found: error
+
       - name: Render the 1080p stress battle on Windows
+        timeout-minutes: 4
         shell: pwsh
         run: |
           $mesa = Join-Path $env:RUNNER_TEMP 'mesa'
@@ -134,9 +141,18 @@ jobs:
           $env:LIBGL_ALWAYS_SOFTWARE = 'true'
           $report = Join-Path $captureDir 'benchmark.json'
           $exe = Join-Path $captureDir 'Ashline.exe'
-          $args = @('--resolution', '1920x1080', '--position', '0,0', '--disable-vsync',
+          $benchArgs = @('--rendering-driver', 'opengl3', '--resolution', '1920x1080', '--position', '0,0', '--disable-vsync',
             '--audio-driver', 'Dummy', '--', '--benchmark', '--benchmark-smoke', ('"--benchmark-out=' + $report + '"'))
-          $run = Start-Process -FilePath $exe -ArgumentList $args -WorkingDirectory $captureDir -Wait -PassThru
+          $stdout = Join-Path $captureDir 'stdout.txt'
+          $stderr = Join-Path $captureDir 'stderr.txt'
+          $run = Start-Process -FilePath $exe -ArgumentList $benchArgs -WorkingDirectory $captureDir -PassThru `
+            -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          if (!$run.WaitForExit(75000)) {
+            Stop-Process -Id $run.Id -Force
+            Get-Content $stdout,$stderr
+            throw 'The graphical benchmark timed out.'
+          }
+          Get-Content $stdout,$stderr
           if ($run.ExitCode -ne 0 -or !(Test-Path $report)) { throw 'The graphical benchmark did not complete.' }
           $results = Get-Content $report -Raw | ConvertFrom-Json
           $results | ConvertTo-Json
@@ -145,12 +161,6 @@ jobs:
             throw 'The graphical benchmark did not match the 1080p stress workload.'
           }
           Copy-Item $report build/windows/benchmark.json
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: Ashline-Windows-x64
-          path: build/windows/Ashline.exe
-          if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
         with:
