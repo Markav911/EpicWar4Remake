@@ -1,4 +1,4 @@
-name: Windows build and smoke test
+name: Desktop build and smoke tests
 
 on:
   push:
@@ -111,59 +111,76 @@ jobs:
           $run = Start-Process -FilePath $exe.Path -ArgumentList '--headless','--quit-after','60' -Wait -PassThru
           if ($run.ExitCode -ne 0) { throw 'The Windows export failed to launch.' }
 
+      - name: Verify the benchmark in the exported Windows executable
+        shell: pwsh
+        run: |
+          $report = Join-Path $env:RUNNER_TEMP 'ashline-expected.json'
+          $benchArgs = @('--headless', '--', '--benchmark', '--benchmark-smoke', ('"--benchmark-out=' + $report + '"'))
+          $exe = Resolve-Path 'build/windows/Ashline.exe'
+          $run = Start-Process -FilePath $exe.Path -ArgumentList $benchArgs -PassThru
+          if (!$run.WaitForExit(30000)) {
+            Stop-Process -Id $run.Id -Force
+            throw 'The Windows benchmark did not exit.'
+          }
+          if ($run.ExitCode -ne 0 -or !(Test-Path $report)) { throw 'The Windows benchmark did not write a report.' }
+          $results = Get-Content $report -Raw | ConvertFrom-Json
+          if ($results.display_driver -ne 'headless' -or $results.units -ne 120 -or
+              $results.visual_projectiles -ne 40 -or $results.sample_frames -lt 1) {
+            throw 'The exported Windows benchmark did not match the stress scenario.'
+          }
+
       - uses: actions/upload-artifact@v7
         with:
           name: Ashline-Windows-x64
           path: build/windows/Ashline.exe
           if-no-files-found: error
 
-      - name: Render the 1080p stress battle on Windows
-        timeout-minutes: 4
-        shell: pwsh
+  graphical-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Render 720p, 800p, and 1080p with software OpenGL
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
         run: |
-          $mesa = Join-Path $env:RUNNER_TEMP 'mesa'
-          $archive = Join-Path $env:RUNNER_TEMP 'mesa.7z'
-          $download = 'https://github.com/pal1000/mesa-dist-win/releases/download/26.3.1/mesa3d-26.3.1-release-msvc.7z'
-          curl.exe --fail --location --retry 3 --silent --show-error $download --output $archive
-          if ($LASTEXITCODE -ne 0 -or (Get-FileHash $archive).Hash -ne '64e84cf13d67dd354640bf443ed0445e6a83afd06a5729f0750b3744d633b3f1') {
-            throw 'Windows Mesa download failed verification.'
-          }
-          tar.exe -xf $archive -C (New-Item -ItemType Directory -Path $mesa).FullName
-          if ($LASTEXITCODE -ne 0) { throw 'Mesa extraction failed.' }
-          $driver = Get-ChildItem $mesa -Recurse -Filter opengl32.dll |
-            Where-Object { $_.Directory.Name -eq 'x64' } | Select-Object -First 1
-          if (!$driver) { throw 'Mesa x64 OpenGL driver not found.' }
-          $captureDir = Join-Path $env:RUNNER_TEMP 'AshlineBench'
-          New-Item -ItemType Directory -Path $captureDir | Out-Null
-          Copy-Item (Join-Path $driver.Directory.FullName '*.dll') $captureDir
-          Copy-Item build/windows/Ashline.exe $captureDir
-          $env:GALLIUM_DRIVER = 'llvmpipe'
-          $env:LIBGL_ALWAYS_SOFTWARE = 'true'
-          $report = Join-Path $captureDir 'benchmark.json'
-          $exe = Join-Path $captureDir 'Ashline.exe'
-          $benchArgs = @('--rendering-driver', 'opengl3', '--resolution', '1920x1080', '--position', '0,0', '--disable-vsync',
-            '--audio-driver', 'Dummy', '--', '--benchmark', '--benchmark-smoke', ('"--benchmark-out=' + $report + '"'))
-          $stdout = Join-Path $captureDir 'stdout.txt'
-          $stderr = Join-Path $captureDir 'stderr.txt'
-          $run = Start-Process -FilePath $exe -ArgumentList $benchArgs -WorkingDirectory $captureDir -PassThru `
-            -RedirectStandardOutput $stdout -RedirectStandardError $stderr
-          if (!$run.WaitForExit(75000)) {
-            Stop-Process -Id $run.Id -Force
-            Get-Content $stdout,$stderr
-            throw 'The graphical benchmark timed out.'
-          }
-          Get-Content $stdout,$stderr
-          if ($run.ExitCode -ne 0 -or !(Test-Path $report)) { throw 'The graphical benchmark did not complete.' }
-          $results = Get-Content $report -Raw | ConvertFrom-Json
-          $results | ConvertTo-Json
-          if ($results.display_driver -notmatch 'Windows' -or $results.width -ne 1920 -or $results.height -ne 1080 -or
-              $results.units -ne 120 -or $results.visual_projectiles -ne 40 -or $results.sample_frames -lt 1) {
-            throw 'The graphical benchmark did not match the 1080p stress workload.'
-          }
-          Copy-Item $report build/windows/benchmark.json
+          set -euo pipefail
+          if ! command -v xvfb-run || ! command -v xauth; then
+            sudo apt-get update
+            sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          fi
+          archive="$RUNNER_TEMP/godot-linux.zip"
+          curl --fail --location --retry 3 --silent --show-error \
+            https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip \
+            --output "$archive"
+          echo "cadd3204e728a35d3f13adb7fd0d7902636b79f6b35329e4  $archive" | sha256sum --check
+          unzip -q "$archive" -d "$RUNNER_TEMP"
+          godot="$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64"
+          "$godot" --headless --editor --import --quit
+          mkdir -p build/benchmark
+          for resolution in 1280x720 1280x800 1920x1080; do
+            xvfb-run -a -s '-screen 0 1920x1080x24' "$godot" \
+              --resolution "$resolution" --position 0,0 --disable-vsync --audio-driver Dummy \
+              -- --benchmark --benchmark-smoke "--benchmark-out=$PWD/build/benchmark/$resolution.json"
+          done
+          python3 - <<'PYTHON'
+          import json
+          from pathlib import Path
+
+          for resolution in ("1280x720", "1280x800", "1920x1080"):
+              report = json.loads(Path(f"build/benchmark/{resolution}.json").read_text())
+              assert report["display_driver"] == "X11", report
+              assert (report["width"], report["height"]) == tuple(map(int, resolution.split("x"))), report
+              assert (report["units"], report["visual_projectiles"]) == (120, 40), report
+              assert report["sample_frames"] > 0, report
+          PYTHON
 
       - uses: actions/upload-artifact@v7
         with:
-          name: Ashline-Windows-1080p-smoke
-          path: build/windows/benchmark.json
+          name: Ashline-software-render-smoke
+          path: build/benchmark/*.json
           if-no-files-found: error
