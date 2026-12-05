@@ -12,6 +12,10 @@ Open `project.godot` in Godot **4.7.2 stable** and press F6 from the battle scen
 - Q rallies and heals your troops. E fires a volley around the frontline.
 - The on-screen buttons perform the same actions.
 
+## Windows downloads
+
+Open [Windows build and smoke test](https://github.com/Markav911/EpicWar4Remake/actions/workflows/windows.yml) and select the latest successful run. Sign in to GitHub and download **Ashline-Windows-x64** from its artifacts. Extract the ZIP and open **Ashline.exe**. For the original game, use the [Windows offline launcher](docs/legacy-offline.md#windows-64-bit).
+
 ## Build and verify
 
 Install the [Godot 4.7.2 standard editor and matching export templates](https://godotengine.org/download/archive/4.7.2-stable/). Run from the repository root.

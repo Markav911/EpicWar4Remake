@@ -2,7 +2,17 @@
 
 The [Armor Games release](https://armorgames.com/play/6432/epic-war-4) is the reference. The [unchanged SWF is available from Armor Games’ CDN](https://cache.armorgames.com/files/games/epic-war-4-6432.swf). Keep game and save files in a local library. The [Ruffle issue for the Kongregate edition](https://github.com/ruffle-rs/ruffle/issues/14632) records its separate source. Flashpoint’s published game master list identifies that edition as `ae32b7a4-1869-4cb9-a752-b219187e6c31`.
 
-## Prepare the portable folder
+## Windows 64-bit
+
+On a machine with Python 3, open PowerShell in the repository folder and prepare the game once while online.
+
+```powershell
+py -3 .\tools\legacy_offline.py prepare --windows .\build\epic-war-4-offline-windows
+```
+
+Open the prepared folder and double-click **Play Epic War 4.cmd**. Copy the whole folder to another Windows x64 PC to play there. The folder includes a Python runtime, so the destination only needs a compatible browser. The files and runtime are verified during setup. Close the launcher window to stop its local server.
+
+## Prepare the portable folder on other systems
 
 With Python 3 installed, run this command once while online from the repository root.
 
@@ -10,7 +20,7 @@ With Python 3 installed, run this command once while online from the repository 
 python3 tools/legacy_offline.py prepare build/epic-war-4-offline
 ```
 
-The helper downloads the unmodified Armor Games release and the pinned Ruffle web runtime, verifies SHA-256 hashes, and creates a self-contained folder. On Windows you can use `py -3` in place of `python3`.
+The helper downloads the unmodified Armor Games release and the pinned Ruffle web runtime, verifies SHA-256 hashes, and creates a self-contained folder.
 
 Copy the prepared folder to a machine with Python 3 and a browser that supports WebAssembly and WebGL. From that folder run `python3 play.py`, which opens [the loopback player](http://127.0.0.1:8765/). The runtime and game files are served locally. F11 enters browser fullscreen on supported desktop browsers. The player fits the original 4:3 stage inside the screen. Press Ctrl+C in the terminal to stop it.
 

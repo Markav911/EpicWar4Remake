@@ -1,0 +1,118 @@
+name: Windows build and smoke test
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows.yml'
+      - 'game/**'
+      - 'tests/**'
+      - 'tools/legacy_offline.py'
+      - 'project.godot'
+      - 'export_presets.cfg'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      GODOT_VERSION: '4.7.2'
+      EDITOR_SHA256: '731980f9608d61333e5baf54a2ef17210acc7a538446c0cb9969f002aca1e953'
+      TEMPLATES_SHA256: 'f298490b8d44d934be425a5a65a51bf15f422428b229a06a6e11d9ffea248011'
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Verify the portable legacy launcher on Windows
+        shell: pwsh
+        run: |
+          $package = Join-Path $env:RUNNER_TEMP 'Epic War 4 Portable'
+          python .\tools\legacy_offline.py prepare --windows $package
+          if ($LASTEXITCODE -ne 0) { throw 'Portable setup failed.' }
+          $moved = Join-Path $env:RUNNER_TEMP 'Epic War 4 Moved'
+          Move-Item -LiteralPath $package -Destination $moved
+          $launcher = Join-Path $moved 'Play Epic War 4.cmd'
+          $arguments = '/d /s /c ""' + $launcher + '" --no-browser"'
+          $server = Start-Process -FilePath $env:ComSpec -ArgumentList $arguments -PassThru
+          try {
+            for ($attempt = 0; $attempt -lt 30; $attempt++) {
+              if ($server.HasExited) { throw 'The launcher exited before serving the game.' }
+              try {
+                $index = Invoke-WebRequest -Uri 'http://127.0.0.1:8765/' -TimeoutSec 2
+                if ($index.Content.Contains('Epic War 4')) { break }
+              } catch {
+                Start-Sleep -Milliseconds 500
+              }
+            }
+            $game = Join-Path $env:RUNNER_TEMP 'legacy-smoke.swf'
+            Invoke-WebRequest -Uri 'http://127.0.0.1:8765/epic-war-4-6432.swf' -OutFile $game -TimeoutSec 10
+            if ((Get-FileHash $game).Hash -ne (Get-FileHash (Join-Path $moved 'epic-war-4-6432.swf')).Hash) {
+              throw 'The launcher served a different SWF.'
+            }
+          } finally {
+            if (!$server.HasExited) { taskkill /PID $server.Id /T /F | Out-Null }
+          }
+
+      - name: Cache the pinned Windows export template
+        id: templates
+        uses: actions/cache@v6
+        with:
+          path: ~/AppData/Roaming/Godot/export_templates
+          key: windows-export-templates-4.7.2-f298490b
+
+      - name: Download Godot and verify hashes
+        shell: pwsh
+        run: |
+          function Get-VerifiedFile($url, $path, $sha) {
+            curl.exe --fail --location --retry 3 --silent --show-error $url --output $path
+            if ($LASTEXITCODE -ne 0 -or (Get-FileHash $path).Hash -ne $sha) {
+              throw "Godot download failed verification: $url"
+            }
+          }
+          $version = $env:GODOT_VERSION
+          $release = "https://github.com/godotengine/godot-builds/releases/download/$version-stable"
+          $editorDir = Join-Path $env:RUNNER_TEMP 'godot'
+          $editorZip = Join-Path $env:RUNNER_TEMP 'godot-windows.zip'
+          Get-VerifiedFile "$release/Godot_v$version-stable_win64.exe.zip" $editorZip $env:EDITOR_SHA256
+          Expand-Archive -LiteralPath $editorZip -DestinationPath $editorDir
+          $editor = Get-ChildItem $editorDir -Recurse -Filter '*_console.exe' | Select-Object -First 1
+          if (!$editor) { throw 'Godot console executable missing.' }
+          "GODOT_EXE=$($editor.FullName)" >> $env:GITHUB_ENV
+          $templateDir = Join-Path $env:APPDATA "Godot/export_templates/$version.stable"
+          $template = Join-Path $templateDir 'windows_release_x86_64.exe'
+          if (!(Test-Path $template)) {
+            $archive = Join-Path $env:RUNNER_TEMP 'godot-templates.tpz'
+            Get-VerifiedFile "$release/Godot_v$version-stable_export_templates.tpz" $archive $env:TEMPLATES_SHA256
+            tar.exe -xf $archive -C $env:RUNNER_TEMP templates/windows_release_x86_64.exe
+            if ($LASTEXITCODE -ne 0) { throw 'Template extraction failed.' }
+            New-Item -ItemType Directory -Path $templateDir -Force | Out-Null
+            Move-Item (Join-Path $env:RUNNER_TEMP 'templates/windows_release_x86_64.exe') $template
+          }
+
+      - name: Test and export Ashline
+        shell: pwsh
+        run: |
+          & $env:GODOT_EXE --headless --editor --import --quit
+          if ($LASTEXITCODE -ne 0) { throw 'Project import failed.' }
+          foreach ($fps in 30, 60, 120) {
+            & $env:GODOT_EXE --headless --fixed-fps $fps --script tests/smoke.gd
+            if ($LASTEXITCODE -ne 0) { throw "Battle smoke test failed at $fps FPS." }
+          }
+          New-Item -ItemType Directory -Path build/windows -Force | Out-Null
+          & $env:GODOT_EXE --headless --export-release 'Windows x86_64' build/windows/Ashline.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Windows export failed.' }
+          $exe = Resolve-Path 'build/windows/Ashline.exe'
+          $run = Start-Process -FilePath $exe.Path -ArgumentList '--headless','--quit-after','60' -Wait -PassThru
+          if ($run.ExitCode -ne 0) { throw 'The Windows export failed to launch.' }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Ashline-Windows-x64
+          path: build/windows/Ashline.exe
+          if-no-files-found: error
