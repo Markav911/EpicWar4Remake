@@ -38,6 +38,8 @@ Three 8-second captures per build used the same 120-unit workload, 40 visual pro
 
 In a separate 2,200-tick replay, grouping target candidates by faction lowered the 95th-percentile simulation step from 2.19 to 1.30 ms. The serialized battle state matched at every tick.
 
+A follow-up comparison against the baked-terrain build used the same three 8-second captures per build. Caching unit poses in a shared atlas raised the median average from 23.93 to 27.42 FPS and reduced the median p99 frame interval from 84.29 to 58.19 ms. The median p95 interval increased from 51.70 to 53.75 ms. Walking, attacks, and hit flashes still animate, and movement is still interpolated between simulation ticks.
+
 ## Portability and release
 
 - [ ] Verify a clean offline first launch and full campaign on each supported platform. Test controller navigation and suspend/resume on Steam Deck.

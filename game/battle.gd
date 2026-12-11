@@ -3,6 +3,7 @@ extends Node2D
 const Simulation := preload("res://game/simulation.gd")
 const Progress := preload("res://game/progress.gd")
 const Benchmark := preload("res://game/benchmark.gd")
+const UnitAtlas := preload("res://game/unit_atlas.gd")
 const INK := Color("#172020")
 const GOLD := Color("#e6bb72")
 const MINT := Color("#8bd4ba")
@@ -22,6 +23,7 @@ var start_button: Button
 var active := false
 var save_error := false
 var benchmark: Benchmark
+@onready var unit_texture: ViewportTexture = $UnitAtlas.get_texture()
 
 func _ready() -> void:
 	wins = progress.load_wins()
@@ -192,25 +194,16 @@ func _keep(side: int, color: Color) -> void:
 
 func _unit(unit: Simulation.Unit, ground: Vector2, color: Color, fraction: float) -> void:
 	var height := 60.0 if unit.role == 3 else 45.0
-	var direction := 1.0 if unit.side == 0 else -1.0
 	var swing := 0.0
 	var attack_age := int(Simulation.ROSTER[unit.role].period) - unit.attack_timer
 	if active and attack_age < 10:
 		var phase := clampf((attack_age + fraction) / 10.0, 0.0, 1.0)
-		swing = sin(phase * PI) * 14.0 * direction
+		swing = sin(phase * PI) * 14.0
 	var stride := minf(absf(unit.x - unit.previous_x), 1.0)
 	var leg := sin((simulation.tick + fraction) * 0.29 + unit.lane) * stride * 9.0
-	var shoulder := ground - Vector2(-swing, height * 0.67)
-	draw_line(ground + Vector2(-9 + leg, 0), shoulder, INK, 8.0, true)
-	draw_line(ground + Vector2(9 - leg, 0), shoulder, INK, 8.0, true)
-	draw_line(shoulder, ground - Vector2(0, height * 0.25), color, 17.0, true)
-	draw_circle(shoulder - Vector2(0, 10), 10.0, CREAM if unit.hit_flash > 0 else color.lightened(0.18))
-	if unit.role == 2:
-		draw_arc(shoulder + Vector2(direction * 11, 3), 13, -1.1, 1.1, 11, GOLD, 3.0, true)
-	else:
-		draw_line(shoulder, shoulder + Vector2(direction * (21 + absf(swing)), -13), GOLD, 4.0, true)
-	if unit.role == 0:
-		draw_circle(shoulder + Vector2(direction * 11, 9), 10, color.darkened(0.33))
+	var source := UnitAtlas.pose_region(unit.side, unit.role, unit.hit_flash > 0, leg, swing)
+	var destination := Rect2(ground - UnitAtlas.GROUND, Vector2(UnitAtlas.CELL_SIZE))
+	draw_texture_rect_region(unit_texture, destination, source)
 	if unit.hp < unit.max_hp or unit.role == 3:
 		_bar(ground - Vector2(19, height + 9), 38, unit.hp / float(unit.max_hp), color)
 
