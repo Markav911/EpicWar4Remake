@@ -104,6 +104,10 @@ func _physics_process(_delta: float) -> void:
 	_refresh()
 
 func _process(_delta: float) -> void:
+	if benchmark != null:
+		var render_tick := simulation.tick + Engine.get_physics_interpolation_fraction()
+		$Terrain.position.x = -72.0 + sin(render_tick / 52.0) * 64.0
+		$Terrain.scale.x = 1.08
 	queue_redraw()
 	if benchmark != null and benchmark.record_frame(get_window().size):
 		get_tree().quit()
@@ -146,28 +150,9 @@ func _refresh() -> void:
 func _draw() -> void:
 	if simulation == null:
 		return
-	draw_rect(Rect2(0, 0, 1920, 1080), INK)
 	var render_tick := simulation.tick + Engine.get_physics_interpolation_fraction()
 	if benchmark != null:
-		var camera_offset := -72.0 + sin(render_tick / 52.0) * 64.0
-		draw_set_transform(Vector2(camera_offset, 0), 0.0, Vector2(1.08, 1.0))
-	draw_rect(Rect2(0, 170, 1920, 711), Color("#29413b"))
-	draw_circle(Vector2(1440, 353), 123, Color("#d1a76b"))
-	for layer in 3:
-		var points := PackedVector2Array([Vector2(0, 782)])
-		for x in range(0, 1921, 40):
-			var height := 520.0 + layer * 72.0
-			height += sin(x * 0.004 + layer * 1.7) * 87.0
-			height += sin(x * 0.013 + layer) * 27.0
-			points.append(Vector2(x, height))
-		points.append(Vector2(1920, 782))
-		draw_colored_polygon(points, [Color("#466052"), Color("#355248"), Color("#263f37")][layer])
-	draw_rect(Rect2(0, 749, 1920, 132), Color("#302d28"))
-	draw_line(Vector2(0, 749), Vector2(1920, 749), GOLD.darkened(0.46), 3.0)
-	for index in 61:
-		var x := index * 32.0
-		var y := 773.0 + (index * 31) % 92
-		draw_line(Vector2(x, y), Vector2(x + 18 + index % 11, y), Color("#53493a"), 2.0)
+		draw_set_transform($Terrain.position, 0.0, $Terrain.scale)
 	_keep(0, MINT)
 	_keep(1, RUST)
 	var fraction := Engine.get_physics_interpolation_fraction() if active else 1.0
@@ -209,8 +194,10 @@ func _unit(unit: Simulation.Unit, ground: Vector2, color: Color, fraction: float
 	var height := 60.0 if unit.role == 3 else 45.0
 	var direction := 1.0 if unit.side == 0 else -1.0
 	var swing := 0.0
-	if active and unit.attack_timer > int(Simulation.ROSTER[unit.role].period) - 10:
-		swing = 14.0 * direction
+	var attack_age := int(Simulation.ROSTER[unit.role].period) - unit.attack_timer
+	if active and attack_age < 10:
+		var phase := clampf((attack_age + fraction) / 10.0, 0.0, 1.0)
+		swing = sin(phase * PI) * 14.0 * direction
 	var stride := minf(absf(unit.x - unit.previous_x), 1.0)
 	var leg := sin((simulation.tick + fraction) * 0.29 + unit.lane) * stride * 9.0
 	var shoulder := ground - Vector2(-swing, height * 0.67)

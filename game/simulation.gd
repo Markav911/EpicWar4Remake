@@ -25,6 +25,8 @@ var tick := 0
 var supply := 100
 var keep := [KEEP_HEALTH, KEEP_HEALTH]
 var units: Array[Unit] = []
+var friendly_units: Array[Unit] = []
+var enemy_units: Array[Unit] = []
 var rally := 0
 var volley := 0
 var next_wave := 300
@@ -70,6 +72,12 @@ func step(commands: Array[String]) -> void:
 			_spawn(1, 3)
 		next_wave += WAVE_PERIOD
 
+	# Keep the original encounter order so ties and same-tick deaths resolve consistently.
+	friendly_units.clear()
+	enemy_units.clear()
+	for unit in units:
+		var side := friendly_units if unit.side == 0 else enemy_units
+		side.append(unit)
 	for unit in units:
 		unit.previous_x = unit.x
 		if unit.hp <= 0:
@@ -120,8 +128,9 @@ func _update_unit(unit: Unit) -> void:
 	var enemy_side := 1 - unit.side
 	var closest: Unit = null
 	var distance := INF
-	for other in units:
-		if other.side != enemy_side or other.hp <= 0:
+	var opponents := enemy_units if unit.side == 0 else friendly_units
+	for other in opponents:
+		if other.hp <= 0:
 			continue
 		var gap := absf(other.x - unit.x)
 		if gap < distance:

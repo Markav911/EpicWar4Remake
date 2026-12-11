@@ -32,6 +32,12 @@
 - [ ] Verify the actual framebuffer and input alignment at 720p, 800p, and 1080p. Keep combat timing stable across the quality settings.
 - [ ] Validate one final-quality battlefield and representative unit set before expanding the art workload.
 
+### 1080p software-renderer baseline
+
+Three 8-second captures per build used the same 120-unit workload, 40 visual projectiles, and Linux llvmpipe renderer. The median average frame rate rose from 17.54 to 23.93 FPS after Godot began drawing the static terrain into a reusable texture. The median 95th-percentile frame interval went from 74.46 to 52.42 ms. These short tests establish a software-renderer baseline. The longer reference-GPU captures remain pending.
+
+In a separate 2,200-tick replay, grouping target candidates by faction lowered the 95th-percentile simulation step from 2.19 to 1.30 ms. The serialized battle state matched at every tick.
+
 ## Portability and release
 
 - [ ] Verify a clean offline first launch and full campaign on each supported platform. Test controller navigation and suspend/resume on Steam Deck.
